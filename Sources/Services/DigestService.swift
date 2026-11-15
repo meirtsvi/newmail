@@ -342,7 +342,7 @@ final class DigestService {
 
         // Stage 1.5: fold every repeated report of one story into a single
         // item, then split those against the cross-day story ledger.
-        var merged = await mergeRunItems(items, progress: progress)
+        var merged = await mergeRunItems(items, urls: urls, progress: progress)
         let resolution = await resolveStories(merged, urls: urls, progress: progress)
         let classification = resolution.classification
 
@@ -854,13 +854,13 @@ final class DigestService {
     /// appends a new one, so every `SourceItem` lands in exactly one
     /// `DigestItem` — a story can be duplicated by a missed match, never lost.
     private func mergeRunItems(
-        _ items: [SourceItem], progress: (String) -> Void
+        _ items: [SourceItem], urls: [String], progress: (String) -> Void
     ) async -> [DigestItem] {
         var merged: [DigestItem] = []
         for (number, item) in items.enumerated() {
             progress("Digest: merging duplicates… (\(number + 1)/\(items.count))")
             if let index = await findMatch(item, in: merged),
-               Self.mayMerge(merged[index], item) {
+               Self.mayMerge(merged[index], item, urls: urls) {
                 var existing = merged[index]
                 // Text first: the merge call sees both versions before either is
                 // altered, exactly as the reference does.
@@ -930,8 +930,18 @@ final class DigestService {
     ///
     /// Vetoes only when BOTH sides named entities; an untagged item falls back
     /// to the matcher's judgement rather than being force-split.
-    private static func mayMerge(_ existing: DigestItem, _ item: SourceItem) -> Bool {
+    ///
+    /// Two items that link to the same URL are never vetoed: a mis-tagged entity
+    /// (Perplexity's "Computer" tagged as Anthropic) otherwise splits one tweet
+    /// into two items.
+    private static func mayMerge(_ existing: DigestItem, _ item: SourceItem, urls: [String]) -> Bool {
         compatibleEntities(existing.entities, item.entities)
+            || sharesURL(existing.links, item.links, urls: urls)
+    }
+
+    private static func sharesURL(_ a: [LinkRef], _ b: [LinkRef], urls: [String]) -> Bool {
+        let urlsA = Set(a.compactMap { urls.indices.contains($0.id) ? urls[$0.id] : nil })
+        return b.contains { urls.indices.contains($0.id) && urlsA.contains(urls[$0.id]) }
     }
 
     /// True when two entity sets could describe one story: either side is
@@ -1134,7 +1144,8 @@ final class DigestService {
                 progress("Digest: matching against earlier stories… (\(calls)/\(items.count))")
                 if let output = await storyMatchCall(item: item, candidates: candidates),
                    !output.story_id.isEmpty, let story = resolution.stories[output.story_id],
-                   Self.compatibleEntities(story.entities, item.entities) {
+                   Self.compatibleEntities(story.entities, item.entities)
+                    || (!sourceURL.isEmpty && story.sources.contains { $0.url == sourceURL }) {
                     hit = (output.story_id, output.delta_he ?? "", output.is_new_info ?? true)
                 }
             }
