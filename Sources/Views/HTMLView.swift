@@ -246,6 +246,12 @@ struct HTMLView: NSViewRepresentable {
           table[width="100%"], table[style*="width:100%"], table[style*="width: 100%"] { width: 100% !important; }
           a { color: #0a66c2; }
           pre { white-space: pre-wrap; }
+          /* Substack and others put `unicode-bidi: plaintext` on every paragraph,
+             which picks each one's direction from its first letter — so a Hebrew
+             line that starts with an English word turns LTR. Inside an RTL
+             container (e.g. the Hebrew translation), inherit the RTL direction. */
+          [dir="rtl"] [style*="unicode-bidi: plaintext"],
+          [dir="rtl"] [style*="unicode-bidi:plaintext"] { unicode-bidi: isolate !important; }
         </style></head><body><div style="padding: 16px \(horizontalMargin)px;">\(body)</div></body></html>
         """
     }
