@@ -42,12 +42,16 @@ enum CalendarLauncher {
         // Address Chrome by bundle id (resolving it by name fails under sandbox),
         // and step tabs by integer index: `index of t` from a `repeat with t in
         // tabs` loop resolves to a plural reference and throws.
+        // Every tab URL is fetched in a single Apple event: asking tab by tab
+        // costs one round trip each and took ~7 s with ~300 tabs open.
         let source = """
         tell application id "com.google.Chrome"
-            repeat with w in windows
-                set n to count of tabs of w
-                repeat with i from 1 to n
-                    if (URL of (tab i of w)) contains "calendar.google.com" then
+            set allURLs to URL of tabs of windows
+            repeat with wi from 1 to count of allURLs
+                set urls to item wi of allURLs
+                repeat with i from 1 to count of urls
+                    if (item i of urls) contains "calendar.google.com" then
+                        set w to window wi
                         set URL of (tab i of w) to "\(target)"
                         set active tab index of w to i
                         set index of w to 1
