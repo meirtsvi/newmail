@@ -369,13 +369,19 @@ struct HoverActions: View {
     let isFlagged: Bool
     @State private var hoveredSymbol: String?
 
+    /// The messages an icon acts on: the whole selection when this row is part of
+    /// it, otherwise just this row.
+    private var ids: [String] {
+        vm.selection.contains(id) ? Array(vm.selection) : [id]
+    }
+
     var body: some View {
         HStack(spacing: 4) {
             iconButton(isFlagged ? "flag.fill" : "flag", help: isFlagged ? "Unflag" : "Flag") {
-                Task { await vm.toggleFlag([id]) }
+                Task { await vm.toggleFlag(ids) }
             }
             Menu {
-                MoveMenu(vm: vm, ids: [id], quickOnly: true)
+                MoveMenu(vm: vm, ids: ids, quickOnly: true)
             } label: {
                 icon("folder")
             }
@@ -386,7 +392,7 @@ struct HoverActions: View {
             .onHover { hoveredSymbol = $0 ? "folder" : (hoveredSymbol == "folder" ? nil : hoveredSymbol) }
 
             Menu {
-                SnoozeMenu(vm: vm, ids: [id])
+                SnoozeMenu(vm: vm, ids: ids)
             } label: {
                 icon("clock")
             }
@@ -397,7 +403,7 @@ struct HoverActions: View {
             .onHover { hoveredSymbol = $0 ? "clock" : (hoveredSymbol == "clock" ? nil : hoveredSymbol) }
 
             iconButton("trash", help: "Delete") {
-                Task { await vm.deleteMessages([id]) }
+                Task { await vm.deleteMessages(ids) }
             }
         }
         .buttonStyle(.borderless)
