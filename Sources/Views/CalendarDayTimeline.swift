@@ -74,16 +74,27 @@ struct CalendarDayTimeline: View {
     private func allDayRow(_ events: [CalEvent]) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Text("all-day").font(.caption2).foregroundStyle(.secondary).frame(width: gutter - 8, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(events) { ev in
-                    Text(ev.title).font(.caption).lineLimit(1)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-                }
+            // Many all-day events used to fill the whole card and squeeze the
+            // hour grid (and the invite slot) out of view; past two, scroll.
+            if events.count > 2 {
+                ScrollView(.vertical) { allDayList(events) }
+                    .frame(height: 52)
+            } else {
+                allDayList(events)
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
+    }
+
+    private func allDayList(_ events: [CalEvent]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(events) { ev in
+                Text(ev.title).font(.caption).lineLimit(1)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+            }
+        }
     }
 
     // MARK: Grid
