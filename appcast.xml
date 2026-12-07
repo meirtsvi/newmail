@@ -10,6 +10,14 @@
     <description>newmail updates</description>
     <language>en</language>
     <item>
+      <title>Version 0.9.9</title>
+      <pubDate>Mon, 07 Dec 2026 06:22:18 +0000</pubDate>
+      <sparkle:version>0.9.9</sparkle:version>
+      <sparkle:shortVersionString>0.9.9</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/meirtsvi/newmail/releases/download/v0.9.9/newmail-0.9.9.dmg" sparkle:edSignature="o1rAkuHBhFMM402p71TUVkTE/8TI5CxDdO398kwEz0pTaZesD5Tbm/sckhPb5D65efoKyyV1ub1mcrdZ76XEBQ==" length="9026897" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 0.9.8</title>
       <pubDate>Mon, 26 Oct 2026 08:05:52 +0000</pubDate>
       <sparkle:version>0.9.8</sparkle:version>
