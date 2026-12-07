@@ -10,9 +10,9 @@ import Security
 /// was removed along with the file — the bundle carries no secrets.)
 enum GeminiConfig {
 
-    /// Model used for both translation and summarization. Single place to change
-    /// if the model name is updated. (Matches the Python reference.)
-    static let model = "gemini-3.1-flash-lite-preview"
+    /// Model used for translation, summarization and the digest. Single place to
+    /// change if the model name is updated.
+    static let model = "gemini-4-argon"
 
     private static let keychainService = "newmail.gemini-api-key"
     private static let legacyDefaultsKey = "geminiApiKey"
