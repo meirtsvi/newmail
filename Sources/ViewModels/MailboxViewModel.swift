@@ -2832,6 +2832,15 @@ final class MailboxViewModel {
         composeWindows.open(ComposeRequest(kind: .new), vm: self)
     }
 
+    /// Opens a new compose addressed to the current account's own address, with
+    /// focus in Subject. `flagged` pre-sets "send flagged" (Mail Me Work).
+    func startMailMe(flagged: Bool = false) {
+        let request = ComposeRequest(kind: .new, to: composeSession(nil)?.account.email ?? "")
+        request.startsInSubject = true
+        request.startsFlagged = flagged
+        composeWindows.open(request, vm: self)
+    }
+
     /// Opens a fresh compose window addressed to a single recipient (used by the
     /// reading pane's recipient chips).
     func startNewMail(to address: String) {
@@ -4405,6 +4414,11 @@ final class ComposeRequest: Identifiable {
 
     /// The message being replied to or forwarded (reply/forward kinds only).
     var replyContext: ReplyContext?
+
+    /// Mail Me: focus starts in Subject (To is already filled in).
+    var startsInSubject = false
+    /// Mail Me Work: the compose opens with "send flagged" already on.
+    var startsFlagged = false
 
     init(kind: ComposeKind, to: String = "", subject: String = "", quoted: String = "",
          quotedHTML: String = "", attachments: [MailAttachment] = [], localAttachments: [URL] = []) {

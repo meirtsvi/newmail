@@ -13,10 +13,17 @@ struct MailToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
-            Button { vm.startNewMail() } label: {
+            // Click = plain new mail; the dropdown offers Mail Me / Mail Me Work.
+            // The shortcuts ride hidden buttons in ContentView, so they work
+            // without opening this menu.
+            Menu {
+                Button("Mail Me (⇧⌘N)") { vm.startMailMe() }
+                Button("Mail Me Work (⇧⌘W)") { vm.startMailMe(flagged: true) }
+            } label: {
                 Label("New Mail", systemImage: "square.and.pencil")
+            } primaryAction: {
+                vm.startNewMail()
             }
-            .keyboardShortcut("n", modifiers: .command)
             .help("New Mail (⌘N)")
         }
 

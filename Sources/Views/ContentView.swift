@@ -71,6 +71,15 @@ struct ContentView: View {
             Button("") { vm.showMessagePalette = true }
                 .keyboardShortcut("k", modifiers: .command)
                 .hidden()
+            Button("") { vm.startNewMail() }
+                .keyboardShortcut("n", modifiers: .command)
+                .hidden()
+            Button("") { vm.startMailMe() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .hidden()
+            Button("") { vm.startMailMe(flagged: true) }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+                .hidden()
             // ⌥1–⌥4 quick actions (flag / quick move / snooze / delete). An event
             // monitor, not key equivalents: the focused message table eats
             // Option-digit as typed text before equivalents can match.

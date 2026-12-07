@@ -174,6 +174,10 @@ struct ComposeView: View {
             if startsInBody {
                 DispatchQueue.main.async { rich.focus() }
             }
+            if request.startsInSubject {
+                DispatchQueue.main.async { focus = .subject }
+            }
+            if request.startsFlagged { flagged = true }
         }
         // A draft save changes the underlying message (Gmail re-versions it, Graph
         // recreates it), which the in-place list merge can't reconcile. Reload the
@@ -374,7 +378,7 @@ struct ComposeView: View {
             // shown for context but kept as-is.
             RecipientField(title: "To", text: $request.to,
                            suggest: { vm.contactSuggestions($0) }, focus: $focus,
-                           field: .to, next: .cc, focusOnAppear: !startsInBody)
+                           field: .to, next: .cc, focusOnAppear: !startsInBody && !request.startsInSubject)
                 .disabled(request.kind == .edit)
             RecipientField(title: "Cc", text: $request.cc,
                            suggest: { vm.contactSuggestions($0) }, focus: $focus,
