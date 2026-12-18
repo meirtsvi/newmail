@@ -465,6 +465,9 @@ struct MessageContextMenu: View {
                 case .remove(let title):
                     Button(title) { Task { await vm.removeNewsletterRule(forMessage: ids[0]) } }
                 }
+                if let title = vm.digestInclusionMenuTitle(for: ids[0]) {
+                    Button(title) { vm.toggleDigestInclusion(forMessage: ids[0]) }
+                }
             }
             if ids.count == 1, let sender = vm.messages.first(where: { $0.id == ids[0] })?.from,
                !sender.email.isEmpty {

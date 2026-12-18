@@ -784,6 +784,29 @@ final class MailboxViewModel {
         }
     }
 
+    /// The digest toggle for a message whose sender (or feed) is already in the
+    /// Newsletter category; nil otherwise. Title names the action to take.
+    func digestInclusionMenuTitle(for id: String) -> String? {
+        guard let header = messages.first(where: { $0.id == id }),
+              let target = newsletterTarget(for: header),
+              let rule = newsletterRules().first(where: { $0.key == target.key }) else { return nil }
+        let what = target.kindRaw == "feed" ? "Feed “\(target.displayName)”" : "Sender"
+        return rule.includeInDigest ? "Exclude \(what) from Digest" : "Include \(what) in Digest"
+    }
+
+    /// Flips whether the message's newsletter rule feeds the digest. The mail
+    /// stays labeled and pre-translated either way.
+    func toggleDigestInclusion(forMessage id: String) {
+        guard let header = messages.first(where: { $0.id == id }),
+              let target = newsletterTarget(for: header),
+              let rule = newsletterRules().first(where: { $0.key == target.key }) else { return }
+        rule.includeInDigest.toggle()
+        try? feedContext.save()
+        setNotice(rule.includeInDigest
+            ? "\(target.displayName) will be included in the digest"
+            : "\(target.displayName) will be translated and summarized but left out of the digest")
+    }
+
     func addNewsletterRule(forMessage id: String) async {
         guard let header = messages.first(where: { $0.id == id }),
               let target = newsletterTarget(for: header) else { return }

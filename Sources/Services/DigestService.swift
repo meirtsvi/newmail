@@ -251,6 +251,25 @@ final class DigestService {
 
     // MARK: - Generate
 
+    /// Matches newsletter mail whose rule opts out of the digest: by sender
+    /// address, or for RSS items (which share one sender) by the feed's title.
+    /// Such mail keeps its Newsletter label and Hebrew translation; it is just
+    /// never digested, recorded or archived by a digest.
+    private func digestExclusion() -> (MessageHeader) -> Bool {
+        let excluded = ((try? context.fetch(FetchDescriptor<NewsletterRule>())) ?? [])
+            .filter { !$0.includeInDigest }
+        guard !excluded.isEmpty else { return { _ in false } }
+        let senders = Set(excluded.filter { $0.kindRaw == "sender" }.map(\.key))
+        let feedURLs = Set(excluded.filter { $0.kindRaw == "feed" }.map(\.key))
+        let feedTitles = Set(((try? context.fetch(FetchDescriptor<FeedSubscription>())) ?? [])
+            .filter { feedURLs.contains($0.url) }.map(\.title))
+        return { header in
+            header.from.email == FeedService.fromAddress
+                ? feedTitles.contains(header.from.name)
+                : senders.contains(header.from.email.lowercased())
+        }
+    }
+
     /// Generates and delivers one digest. Returns nil when there is nothing new
     /// to cover; throws only when nothing at all could be produced or delivered.
     /// `archived` lists the sources actually archived, by account, so the caller
@@ -265,12 +284,14 @@ final class DigestService {
         let records = (try? context.fetch(FetchDescriptor<DigestRecord>())) ?? []
         let covered = Set(records.flatMap { $0.sources.map(\.messageId) })
         let since = Date().addingTimeInterval(-Self.sourceWindow)
+        let isExcluded = digestExclusion()
 
         var sources: [(account: SourceAccount, header: MessageHeader)] = []
         for account in accounts {
             for header in store.headers(withLabel: account.labelId, accountId: account.accountId,
                                         since: since)
-            where header.from.email != Self.fromAddress && !covered.contains(header.id) {
+            where header.from.email != Self.fromAddress && !covered.contains(header.id)
+                && !isExcluded(header) {
                 sources.append((account, header))
             }
         }

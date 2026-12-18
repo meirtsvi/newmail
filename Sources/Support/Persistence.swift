@@ -313,17 +313,24 @@ final class SeenFeedItem {
 /// future. `key` is the sender email (lowercased) for sender rules, or the feed's
 /// URL for feed rules (all feed items share one sender address, so the feed URL —
 /// resolved from the From display name via `FeedSubscription` — is the stable key).
+/// A rule can opt its mail out of the digest (`includeInDigest`).
 @Model
 final class NewsletterRule {
     @Attribute(.unique) var key: String
     var kindRaw: String            // "sender" | "feed"
     var displayName: String        // shown in menus: the sender email or feed title
+    /// False keeps the sender's mail out of the digest while it stays in the
+    /// Newsletter category (label, Hebrew translation + summary). Defaulted so
+    /// rules stored before the flag existed migrate as included.
+    var includeInDigest: Bool = true
     var createdAt: Date
 
-    init(key: String, kindRaw: String, displayName: String, createdAt: Date = .init()) {
+    init(key: String, kindRaw: String, displayName: String, includeInDigest: Bool = true,
+         createdAt: Date = .init()) {
         self.key = key
         self.kindRaw = kindRaw
         self.displayName = displayName
+        self.includeInDigest = includeInDigest
         self.createdAt = createdAt
     }
 }
