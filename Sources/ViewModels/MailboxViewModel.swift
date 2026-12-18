@@ -2493,10 +2493,49 @@ final class MailboxViewModel {
         }
     }
 
+    // MARK: - Learned move targets
+
+    /// Remembers, per sender, the last folder their mail was moved to, so the
+    /// Move picker and menus can offer it first. Trash, Junk and Inbox aren't
+    /// filing decisions and are not learned.
+    private func learnMoveTarget(_ ids: [String], to folder: MailFolder) {
+        guard ![.inbox, .trash, .junk].contains(folder.kind) else { return }
+        let set = Set(ids)
+        let senders = Set(messages.filter { set.contains($0.id) }.compactMap(MoveTargetMemory.key(for:)))
+        MoveTargetMemory.record(senders: senders, folderId: folder.compositeId)
+    }
+
+    /// The learned folder for the messages being moved: the one folder all of
+    /// their senders were last filed to. Nil when nothing is learned or the
+    /// senders disagree.
+    func learnedMoveTarget(for ids: [String]) -> String? {
+        let set = Set(ids)
+        let targets = Set(messages.filter { set.contains($0.id) }
+            .compactMap(MoveTargetMemory.key(for:))
+            .compactMap(MoveTargetMemory.folderId(for:)))
+        return targets.count == 1 ? targets.first : nil
+    }
+
+    /// The learned target for `ids` as a folder of any signed-in account.
+    func learnedMoveFolder(for ids: [String]) -> MailFolder? {
+        guard let learned = learnedMoveTarget(for: ids) else { return nil }
+        return foldersByAccount.values.lazy.flatMap { $0 }.first { $0.compositeId == learned }
+    }
+
+    /// `folders` with the learned target for `ids` (if among them) moved to the front.
+    func orderedMoveTargets(_ folders: [MailFolder], for ids: [String]) -> [MailFolder] {
+        guard let learned = learnedMoveTarget(for: ids),
+              let index = folders.firstIndex(where: { $0.compositeId == learned }) else { return folders }
+        var ordered = folders
+        ordered.insert(ordered.remove(at: index), at: 0)
+        return ordered
+    }
+
     func move(_ ids: [String], to folder: MailFolder) async {
         // Moving into the folder that's already open is a no-op (and Gmail
         // rejects add+remove of the same label with a 400).
         guard folder.compositeId != currentFolder?.compositeId else { return }
+        learnMoveTarget(ids, to: folder)
         guard let provider = currentProvider else {
             errorMessage = "No account is selected."
             return
@@ -2533,6 +2572,7 @@ final class MailboxViewModel {
         }
         guard let source = sessions.first(where: { $0.account.id == currentAccountId }),
               let dest = sessions.first(where: { $0.account.id == folder.accountId }) else { return }
+        learnMoveTarget(ids, to: folder)
         // Importing into Gmail needs write scope; prompt for it rather than 403-ing.
         if dest.account.providerKind == .gmail, !gmailWriteScope {
             statusMessage = "Grant Gmail write access to move messages into Gmail."

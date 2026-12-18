@@ -69,11 +69,17 @@ struct MoveMenu: View {
     var quickOnly = false
 
     private var folders: [MailFolder] {
-        let all = quickOnly ? vm.quickMoveForCurrentAccount
+        var all = quickOnly ? vm.quickMoveForCurrentAccount
                             : vm.currentFolders.filter { $0.kind != .inbox }
+        // The folder this sender's mail was last moved to leads the list — in
+        // the row's quick-move menu too, even when it isn't a quick-move folder.
+        if let learned = vm.learnedMoveFolder(for: ids),
+           !all.contains(where: { $0.compositeId == learned.compositeId }) {
+            all.insert(learned, at: 0)
+        }
         // Never offer the folder that's already open: "moving" into it makes
         // Gmail add and remove the same label, which it rejects (400).
-        return all.filter { $0.compositeId != vm.currentFolder?.compositeId }
+        return vm.orderedMoveTargets(all.filter { $0.compositeId != vm.currentFolder?.compositeId }, for: ids)
     }
 
     var body: some View {
@@ -107,6 +113,32 @@ struct SweepRuleMenu: View {
             let rule = vm.addSweepRule(name: sender.display, addresses: [sender.email])
             vm.sweepEditorRuleId = rule.id
         }
+    }
+}
+
+/// The folder each sender's mail was last moved to, keyed by lowercased sender
+/// email (RSS items, which share one sender, by their feed's display name).
+/// Values are `MailFolder.compositeId`, so the account is part of the target.
+enum MoveTargetMemory {
+    private static let key = "moveTargetBySender"
+
+    static func key(for header: MessageHeader) -> String? {
+        if header.from.email == FeedService.fromAddress {
+            return header.from.name.isEmpty ? nil : "feed:\(header.from.name)"
+        }
+        let email = header.from.email.lowercased()
+        return email.isEmpty ? nil : email
+    }
+
+    static func folderId(for sender: String) -> String? {
+        (UserDefaults.standard.dictionary(forKey: key) as? [String: String])?[sender]
+    }
+
+    static func record(senders: Set<String>, folderId: String) {
+        guard !senders.isEmpty else { return }
+        var map = (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
+        for sender in senders { map[sender] = folderId }
+        UserDefaults.standard.set(map, forKey: key)
     }
 }
 
@@ -152,7 +184,9 @@ struct MovePicker: View {
             $0.kind != .inbox && $0.compositeId != vm.currentFolder?.compositeId
         }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return all }
+        // Unfiltered, the folder this sender's mail was last moved to leads, so
+        // Return alone files it there.
+        guard !term.isEmpty else { return vm.orderedMoveTargets(all, for: ids) }
         let hits = all.filter { $0.name.localizedCaseInsensitiveContains(term) }
         // Folders that *start* with the term come first: "te" otherwise puts
         // "Candidates" above "Tech", and Return would move to the wrong one.
@@ -196,7 +230,7 @@ struct MovePicker: View {
                                     .padding(.vertical, 3)
                                     .padding(.horizontal, 6)
                                     .background(
-                                        index == 0 && !query.isEmpty
+                                        index == 0 && (!query.isEmpty || hasLearnedTarget)
                                             ? Color.accentColor.opacity(0.18) : .clear,
                                         in: RoundedRectangle(cornerRadius: 4)
                                     )
@@ -210,6 +244,13 @@ struct MovePicker: View {
         .padding(10)
         .frame(width: 260, height: 320)
         .onAppear { queryFocused = true }
+    }
+
+    /// Whether the unfiltered list leads with a learned folder (highlighted,
+    /// since Return moves there).
+    private var hasLearnedTarget: Bool {
+        guard let learned = vm.learnedMoveTarget(for: ids) else { return false }
+        return matches.first?.compositeId == learned
     }
 
     private func move(to folder: MailFolder?) {
