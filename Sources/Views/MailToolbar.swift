@@ -109,8 +109,17 @@ struct MailToolbar: ToolbarContent {
             .keyboardShortcut("r", modifiers: [.command, .option])
             .help("Sync (⌥⌘R)")
 
-            Button { vm.cycleNewsletterFilter() } label: {
-                Label("Newsletters", systemImage: newsletterFilterIcon)
+            Menu {
+                Picker("Show", selection: $vm.newsletterFilter) {
+                    ForEach(NewsletterFilter.allCases, id: \.self) { filter in
+                        Label(filter.title, systemImage: filter.systemImage).tag(filter)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label(vm.newsletterFilter.title, systemImage: vm.newsletterFilter.systemImage)
+            } primaryAction: {
+                vm.toggleNewsletterFilter()
             }
             .help(newsletterFilterHelp)
 
@@ -137,24 +146,9 @@ struct MailToolbar: ToolbarContent {
         }
     }
 
-    /// Four-state filter icon: all mail / only digests / only newsletters /
-    /// everything but newsletters.
-    private var newsletterFilterIcon: String {
-        switch vm.newsletterFilter {
-        case .all: return "newspaper"
-        case .onlyDigests: return "sparkles.rectangle.stack"
-        case .onlyNewsletters: return "newspaper.fill"
-        case .noNewsletters: return "newspaper.circle"
-        }
-    }
-
     private var newsletterFilterHelp: String {
-        switch vm.newsletterFilter {
-        case .all: return "Showing all mail — click to show only digests"
-        case .onlyDigests: return "Showing only digests — click to show only newsletters"
-        case .onlyNewsletters: return "Showing only newsletters — click to hide newsletters"
-        case .noNewsletters: return "Hiding newsletters — click to show all mail"
-        }
+        let next = vm.newsletterFilter == .focused ? vm.lastOtherNewsletterFilter : .focused
+        return "\(vm.newsletterFilter.help) — click for \(next.title), or pick from the menu"
     }
 
     private var allSelectedRead: Bool {

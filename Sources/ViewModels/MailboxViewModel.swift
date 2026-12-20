@@ -208,10 +208,27 @@ final class MailboxViewModel {
     var cleanupProgress: String?
     var cleanupResult: String?
 
-    // Newsletter category: the toolbar's tristate list filter, digest-generation
+    // Newsletter category: the toolbar's list filter, digest-generation
     // progress/result for the status bar, and each Gmail account's id for the
     // "Newsletter" label (resolved lazily — created on the first rule).
-    var newsletterFilter: NewsletterFilter = .all
+    var newsletterFilter: NewsletterFilter =
+        NewsletterFilter(rawValue: UserDefaults.standard.string(forKey: "newsletterFilter") ?? "") ?? .focused {
+        didSet {
+            UserDefaults.standard.set(newsletterFilter.rawValue, forKey: "newsletterFilter")
+            if newsletterFilter != .focused { lastOtherNewsletterFilter = newsletterFilter }
+        }
+    }
+    /// The non-Focused filter the toolbar button's click returns to.
+    private(set) var lastOtherNewsletterFilter: NewsletterFilter =
+        NewsletterFilter(rawValue: UserDefaults.standard.string(forKey: "lastOtherNewsletterFilter") ?? "")
+            .flatMap { $0 == .focused ? nil : $0 } ?? .onlyDigests {
+        didSet { UserDefaults.standard.set(lastOtherNewsletterFilter.rawValue, forKey: "lastOtherNewsletterFilter") }
+    }
+    /// Senders (lowercased) and RSS feed titles whose newsletter rule opts out
+    /// of the digest — the same match `DigestService.digestExclusion` makes.
+    /// Cached so the list filter doesn't fetch rules on every render.
+    private var digestExcludedSenders: Set<String> = []
+    private var digestExcludedFeedTitles: Set<String> = []
     var isGeneratingDigest = false
     var digestProgress: String?
     var digestResult: String?
@@ -253,10 +270,10 @@ final class MailboxViewModel {
     var displayedMessages: [MessageHeader] {
         let base: [MessageHeader]
         switch newsletterFilter {
-        case .all: base = messages
+        case .focused: base = messages.filter { !isDigestBound($0) }
         case .onlyDigests: base = messages.filter { isDigestMessage($0) }
-        case .onlyNewsletters: base = messages.filter { isNewsletterMessage($0) }
-        case .noNewsletters: base = messages.filter { !isNewsletterMessage($0) }
+        case .pending: base = messages.filter { isDigestBound($0) }
+        case .all: base = messages
         }
         if let primary = sortOrder.first, primary.keyPath == \MessageHeader.flagSort {
             let flaggedFirst = primary.order == .forward
@@ -285,7 +302,7 @@ final class MailboxViewModel {
     /// The count shown beside the folder title and in the status bar. With a
     /// newsletter filter on, the folder's server total no longer describes what's
     /// on screen, so the number of listed rows is used instead — and it follows
-    /// the filter as it cycles between all / only / no newsletters.
+    /// the filter as it changes.
     var listedCount: Int? {
         if newsletterFilter != .all { return displayedMessages.count }
         guard let total = currentFolder?.totalCount, total > 0 else { return nil }
@@ -683,6 +700,7 @@ final class MailboxViewModel {
             sortBy: [SortDescriptor(\.createdAt, order: .forward)]
         )
         feedSubscriptions = (try? feedContext.fetch(descriptor)) ?? []
+        refreshDigestExclusion()
     }
 
     /// Adds a feed URL (http/https). No-op on an invalid or duplicate URL. Kicks an
@@ -750,6 +768,27 @@ final class MailboxViewModel {
         header.from.email == DigestService.fromAddress
     }
 
+    /// Whether the message is newsletter mail waiting to be digested: labeled,
+    /// and its sender or feed isn't excluded from the digest. Mirrors the
+    /// digest's own source selection, so "Focused" hides exactly what the next
+    /// digest will cover.
+    func isDigestBound(_ header: MessageHeader) -> Bool {
+        guard isNewsletterMessage(header) else { return false }
+        let excluded = header.from.email == FeedService.fromAddress
+            ? digestExcludedFeedTitles.contains(header.from.name)
+            : digestExcludedSenders.contains(header.from.email.lowercased())
+        return !excluded
+    }
+
+    private func refreshDigestExclusion() {
+        let excluded = newsletterRules().filter { !$0.includeInDigest }
+        let senders = Set(excluded.filter { $0.kindRaw == "sender" }.map(\.key))
+        let feedURLs = Set(excluded.filter { $0.kindRaw == "feed" }.map(\.key))
+        let titles = Set(feedSubscriptions.filter { feedURLs.contains($0.url) }.map(\.title))
+        if senders != digestExcludedSenders { digestExcludedSenders = senders }
+        if titles != digestExcludedFeedTitles { digestExcludedFeedTitles = titles }
+    }
+
     /// Whether the message carries its account's Newsletter label.
     func isNewsletterMessage(_ header: MessageHeader) -> Bool {
         guard let labelId = newsletterLabelIds[header.accountId] else { return false }
@@ -802,6 +841,7 @@ final class MailboxViewModel {
               let rule = newsletterRules().first(where: { $0.key == target.key }) else { return }
         rule.includeInDigest.toggle()
         try? feedContext.save()
+        refreshDigestExclusion()
         setNotice(rule.includeInDigest
             ? "\(target.displayName) will be included in the digest"
             : "\(target.displayName) will be translated and summarized but left out of the digest")
@@ -825,6 +865,7 @@ final class MailboxViewModel {
             feedContext.delete(rule)
         }
         try? feedContext.save()
+        refreshDigestExclusion()
         await setNewsletterLabel(matching: target, on: false)
     }
 
@@ -916,15 +957,9 @@ final class MailboxViewModel {
         }
     }
 
-    /// Cycles the toolbar filter: all → only digests → only newsletters →
-    /// all without newsletters.
-    func cycleNewsletterFilter() {
-        switch newsletterFilter {
-        case .all: newsletterFilter = .onlyDigests
-        case .onlyDigests: newsletterFilter = .onlyNewsletters
-        case .onlyNewsletters: newsletterFilter = .noNewsletters
-        case .noNewsletters: newsletterFilter = .all
-        }
+    /// The toolbar button's click: Focused ⇄ the last other filter used.
+    func toggleNewsletterFilter() {
+        newsletterFilter = newsletterFilter == .focused ? lastOtherNewsletterFilter : .focused
     }
 
     private func updateAccountEmail(_ accountId: String, email: String) {
@@ -2741,10 +2776,9 @@ final class MailboxViewModel {
 
     /// Opens the delivering account's Inbox and selects the fresh digest message.
     private func focusDigestMessage(_ id: String, accountId: String) async {
-        // The digest itself isn't newsletter-labeled, so an "only newsletters"
-        // filter would hide the row we're about to select. "Only digests" shows
-        // it, so that one stays.
-        if newsletterFilter == .onlyNewsletters { newsletterFilter = .all }
+        // The digest itself isn't newsletter-labeled, so "Pending" would hide
+        // the row we're about to select. Every other filter shows it.
+        if newsletterFilter == .pending { newsletterFilter = .focused }
         if let inbox = foldersByAccount[accountId]?.first(where: { $0.kind == .inbox }) {
             sidebarSelection = "acct:\(inbox.compositeId)"
             await selectFolder(inbox)
@@ -4373,9 +4407,41 @@ final class MailboxViewModel {
     }
 }
 
-/// The toolbar's four-state newsletter filter over the message list.
-enum NewsletterFilter {
-    case all, onlyDigests, onlyNewsletters, noNewsletters
+/// The toolbar's newsletter filter over the message list. Raw values persist.
+enum NewsletterFilter: String, CaseIterable {
+    /// Everything but newsletter mail a digest will cover (the default view).
+    case focused
+    case onlyDigests
+    /// Only newsletter mail waiting for the next digest.
+    case pending
+    case all
+
+    var title: String {
+        switch self {
+        case .focused: return "Focused"
+        case .onlyDigests: return "Digests"
+        case .pending: return "Pending Digest"
+        case .all: return "All Mail"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .focused: return "tray"
+        case .onlyDigests: return "sparkles.rectangle.stack"
+        case .pending: return "newspaper"
+        case .all: return "tray.full"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .focused: return "Hiding mail waiting for the digest"
+        case .onlyDigests: return "Showing only digests"
+        case .pending: return "Showing only mail waiting for the digest"
+        case .all: return "Showing all mail"
+        }
+    }
 }
 
 /// A context-menu entry for the Newsletter category, carrying its exact title.
